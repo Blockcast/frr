@@ -23,7 +23,11 @@ on:
       - 'tools/review-gate-sync-guard.sh'
       - 'tools/test_review_gate_sync_guard.py'
       - 'tools/REVIEW-GATE-CANONICITY.md'
-      - '.github/workflows/review-gate-sync-selftest.yml'
+      # The inline checks below read CANON_FILES and review-gate.yml.
+      # All workflows, so a renamed one still runs them.
+      - '.github/workflows/**'
+      - '.github/scripts/require-ally-review.py'
+      - '.github/scripts/test_require_ally_review.py'
   push:
     branches:
       - master
@@ -31,7 +35,9 @@ on:
       - 'tools/sync-review-gate.sh'
       - 'tools/review-gate-sync-guard.sh'
       - 'tools/test_review_gate_sync_guard.py'
-      - '.github/workflows/review-gate-sync-selftest.yml'
+      - '.github/workflows/**'
+      - '.github/scripts/require-ally-review.py'
+      - '.github/scripts/test_require_ally_review.py'
 
 permissions:
   contents: read
@@ -63,14 +69,17 @@ jobs:
         # silently at the next sync.
         run: |
           set -euo pipefail
+          canon=$(
+            sed -n '/^CANON_FILES=(/,/^)/p' tools/sync-review-gate.sh |
+              sed -e '1d' -e '$d' -e 's/#.*//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//'
+          )
+          # An empty extraction would run the loop zero times and pass.
+          grep -q . <<<"$canon" || { echo "no CANON_FILES entries extracted" >&2; exit 1; }
           missing=0
           while IFS= read -r f; do
             [ -n "$f" ] || continue
             if [ ! -f "$f" ]; then echo "CANON_FILES names a missing file: $f" >&2; missing=1; fi
-          done < <(
-            sed -n '/^CANON_FILES=(/,/^)/p' tools/sync-review-gate.sh |
-              sed -e '1d' -e '$d' -e 's/#.*//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//'
-          )
+          done <<<"$canon"
           [ "$missing" = "0" ] || exit 1
 
       - name: Every workflow review-gate.yml waits on is shipped by the sync
@@ -79,16 +88,21 @@ jobs:
         # receives the event, in every repo that takes the sync.
         run: |
           set -euo pipefail
-          canon=$(sed -n '/^CANON_FILES=(/,/^)/p' tools/sync-review-gate.sh)
+          # Comments stripped, so a commented-out entry does not count.
+          canon=$(
+            sed -n '/^CANON_FILES=(/,/^)/p' tools/sync-review-gate.sh |
+              sed -e '1d' -e '$d' -e 's/#.*//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//'
+          )
+          waits=$(
+            sed -n '/^    workflows:$/,/^    [a-z_]*:$/p' .github/workflows/review-gate.yml |
+              sed -n -e 's/[[:space:]]*#.*//' -e 's/^      -[[:space:]]*\(.*[^[:space:]]\)[[:space:]]*$/\1/p'
+          )
+          grep -q . <<<"$waits" || { echo "no workflow_run names extracted from review-gate.yml" >&2; exit 1; }
           missing=0
           while IFS= read -r w; do
-            [ -n "$w" ] || continue
-            if ! printf '%s' "$canon" | grep -q "workflows/${w}.yml"; then
+            if ! grep -qxF ".github/workflows/${w}.yml" <<<"$canon"; then
               echo "review-gate.yml waits on '${w}' but CANON_FILES does not ship it" >&2
               missing=1
             fi
-          done < <(
-            sed -n '/^    workflows:$/,/^    [a-z_]*:$/p' .github/workflows/review-gate.yml |
-              sed -n 's/^      -[[:space:]]*\([a-z0-9-]\{1,\}\)[[:space:]]*$/\1/p'
-          )
+          done <<<"$waits"
           [ "$missing" = "0" ] || exit 1
