@@ -39,11 +39,8 @@ permissions:
 jobs:
   selftest:
     name: Review gate sync guard self-test
-    runs-on:
-      group: default-tools
-      labels: arc-light
-    # Checkout plus a stdlib-only Python suite that shells out to bash; the
-    # same shape as hosted-runner-policy.yml, which is sized at 5 on this lane.
+    runs-on: ubuntu-latest
+    # Hosted: frr is public, and self-hosted groups refuse pull_request refs.
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
