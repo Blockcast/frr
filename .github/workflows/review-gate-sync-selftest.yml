@@ -84,8 +84,9 @@ jobs:
 
       - name: Every workflow review-gate.yml waits on is shipped by the sync
         # review-gate.yml's `workflow_run.workflows` names the relay that wakes
-        # it. A name there that CANON_FILES does not ship is a gate that never
-        # receives the event, in every repo that takes the sync.
+        # it, by the relay's `name:`. A name there that no CANON_FILES workflow
+        # carries is a gate that never receives the event, in every repo that
+        # takes the sync.
         run: |
           set -euo pipefail
           # Comments stripped, so a commented-out entry does not count.
@@ -95,12 +96,17 @@ jobs:
           )
           waits=$(
             sed -n '/^    workflows:$/,/^    [a-z_]*:$/p' .github/workflows/review-gate.yml |
-              sed -n -e 's/[[:space:]]*#.*//' -e 's/^      -[[:space:]]*\(.*[^[:space:]]\)[[:space:]]*$/\1/p'
+              sed -n -e 's/[[:space:]]*#.*//' -e "s/[\"']//g" -e 's/^      -[[:space:]]*\(.*[^[:space:]]\)[[:space:]]*$/\1/p'
           )
           grep -q . <<<"$waits" || { echo "no workflow_run names extracted from review-gate.yml" >&2; exit 1; }
+          names=$(
+            grep '^\.github/workflows/' <<<"$canon" |
+              xargs sed -n 's/^name:[[:space:]]*//p' |
+              sed -e 's/[[:space:]]*#.*//' -e "s/[\"']//g" -e 's/[[:space:]]*$//'
+          )
           missing=0
           while IFS= read -r w; do
-            if ! grep -qxF ".github/workflows/${w}.yml" <<<"$canon"; then
+            if ! grep -qxF "$w" <<<"$names"; then
               echo "review-gate.yml waits on '${w}' but CANON_FILES does not ship it" >&2
               missing=1
             fi
