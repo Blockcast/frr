@@ -95,7 +95,7 @@ jobs:
               sed -e '1d' -e '$d' -e 's/#.*//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//'
           )
           waits=$(
-            sed -n '/^    workflows:$/,/^    [a-z_]*:$/p' .github/workflows/review-gate.yml |
+            sed -n '/^    workflows:$/,/^    [a-z_-]*:$/p' .github/workflows/review-gate.yml |
               sed -n -e 's/[[:space:]]*#.*//' -e "s/[\"']//g" -e 's/^      -[[:space:]]*\(.*[^[:space:]]\)[[:space:]]*$/\1/p'
           )
           grep -q . <<<"$waits" || { echo "no workflow_run names extracted from review-gate.yml" >&2; exit 1; }
@@ -107,7 +107,7 @@ jobs:
           missing=0
           while IFS= read -r w; do
             if ! grep -qxF "$w" <<<"$names"; then
-              echo "review-gate.yml waits on '${w}' but CANON_FILES does not ship it" >&2
+              echo "review-gate.yml waits on '${w}' but no CANON_FILES workflow has name: '${w}'" >&2
               missing=1
             fi
           done <<<"$waits"
